@@ -80,6 +80,51 @@ class ProjectActions:
             return unmarked_candidates[0]
         return None
 
+    def _ide_matches(self, actual, expected):
+        """True when ComboBox/option text matches the requested Target IDE."""
+        actual_l = (actual or "").strip().lower()
+        expected_l = (expected or "").strip().lower()
+        if not actual_l or not expected_l:
+            return False
+        if actual_l == expected_l:
+            return True
+
+        # CMake family: accept any CMake option, never VS Code / Cursor.
+        if expected_l.startswith("cmake"):
+            return (
+                "cmake" in actual_l
+                and "vs code" not in actual_l
+                and "vscode" not in actual_l
+                and "cursor" not in actual_l
+            )
+
+        return False
+
+    def _option_match_score(self, option_name, target_ide):
+        """Lower is better. None means no match."""
+        name = (option_name or "").strip().lower()
+        target = (target_ide or "").strip().lower()
+        if not name or name == target:
+            return 0 if name == target else None
+
+        if target.startswith("cmake"):
+            if "cmake" not in name:
+                return None
+            if any(
+                bad in name
+                for bad in ("vs code", "vscode", "cursor")
+            ):
+                return None
+            if name == target:
+                return 0
+            if "gcc" in name or "iar" in name or "llvm" in name:
+                return 1
+            return 2
+
+        if name == target:
+            return 0
+        return None
+
     def select_target_ide(self, target_ide):
         self._require_studio()
 
@@ -104,9 +149,7 @@ class ProjectActions:
                 "Target IDE ComboBox was not found."
             )
 
-        current_ide = (
-            ide_combo.element_info.name or ""
-        ).strip()
+        current_ide = element_name(ide_combo)
 
         print(f"Current Target IDE: {current_ide}")
 
@@ -114,10 +157,10 @@ class ProjectActions:
         # STEP 3: Already selected?
         # --------------------------------------------------------
 
-        if current_ide.lower() == target_ide.lower():
+        if self._ide_matches(current_ide, target_ide):
 
             print(
-                f"Target IDE already selected: {target_ide}"
+                f"Target IDE already selected: {current_ide}"
             )
 
             return
@@ -146,7 +189,7 @@ class ProjectActions:
         start_time = time.time()
         option_selected = False
 
-        while time.time() - start_time < 10:
+        while time.time() - start_time < 15:
 
             window = self.studio.wrapper_object()
 
@@ -158,20 +201,25 @@ class ProjectActions:
 
                     name = element_name(element)
                     control_type = element_type(element)
+                    score = self._option_match_score(
+                        name, target_ide
+                    )
 
                     if (
-                        name.lower() == target_ide.lower()
+                        score is not None
                         and control_type != "ComboBox"
                         and is_usable(element)
                     ):
 
-                        candidates.append(element)
+                        candidates.append((score, element))
 
                         print(
                             "Possible IDE option:",
                             repr(name),
                             "| Type:",
                             control_type,
+                            "| Score:",
+                            score,
                         )
 
                 except UIA_TRANSIENT_ERRORS:
@@ -179,8 +227,8 @@ class ProjectActions:
 
             if candidates:
 
-                # Prefer naturally selectable controls.
-                priority = {
+                # Prefer naturally selectable controls, then best text match.
+                type_priority = {
                     "ListItem": 0,
                     "DataItem": 1,
                     "Button": 2,
@@ -189,14 +237,16 @@ class ProjectActions:
                 }
 
                 candidates.sort(
-                    key=lambda item:
-                        priority.get(
-                            element_type(item),
-                            100
-                        )
+                    key=lambda item: (
+                        item[0],
+                        type_priority.get(
+                            element_type(item[1]),
+                            100,
+                        ),
+                    )
                 )
 
-                option = candidates[0]
+                option = candidates[0][1]
 
                 print(
                     "Selecting IDE option:",
@@ -227,13 +277,14 @@ class ProjectActions:
 
         verify_deadline = time.time() + 10
         selected = False
+        confirmed = ""
 
         while time.time() < verify_deadline:
             window = self.studio.wrapper_object()
             combo = self._find_target_ide_combo(window)
             if combo is not None:
-                current = element_name(combo).lower()
-                if current == target_ide.lower():
+                confirmed = element_name(combo)
+                if self._ide_matches(confirmed, target_ide):
                     selected = True
                     break
             time.sleep(0.3)
@@ -242,11 +293,21 @@ class ProjectActions:
 
             raise RuntimeError(
                 f"Target IDE '{target_ide}' "
-                f"was clicked but selection was not confirmed."
+                f"was clicked but selection was not confirmed. "
+                f"Current value: '{confirmed}'"
             )
 
+        # Guard: never continue a CMake build while VS Code is selected.
+        if str(target_ide).lower().startswith("cmake"):
+            confirmed_l = confirmed.lower()
+            if "vs code" in confirmed_l or "vscode" in confirmed_l:
+                raise RuntimeError(
+                    "Target IDE is still VS Code after selection. "
+                    "Refusing to open VS Code for a CMake CLI build."
+                )
+
         print(
-            f"Target IDE selected successfully: {target_ide}"
+            f"Target IDE selected successfully: {confirmed}"
         )
     def finish_project_creation(self):
         self._require_studio()
@@ -274,45 +335,177 @@ class ProjectActions:
 
         # Wait until Project Configuration closes.
         self._wait_for_project_configuration_to_close()
+    def _is_cli_target(self, target_ide):
+        normalized = str(target_ide).replace(" ", "").lower()
+        return (
+            normalized.startswith("cmake")
+            or normalized.startswith("makefile")
+        )
+
+    def _open_button_aliases(self, target_ide):
+        """Accepted Open-button labels for the requested Target IDE."""
+        normalized = str(target_ide).replace(" ", "").lower()
+
+        if normalized.startswith("cmake"):
+            # Never include VS Code / Cursor — CMake builds use CLI only.
+            return (
+                "Open in CLI CMake",
+                "Open in CLI",
+                "Open CLI CMake",
+            )
+
+        if normalized.startswith("makefile"):
+            return (
+                "Open in CLI Make",
+                "Open in CLI",
+            )
+
+        if "cursor" in normalized:
+            return ("Open in Cursor",)
+
+        if "vscode" in normalized or "vs code" in str(target_ide).lower():
+            return ("Open in VS Code",)
+
+        return ()
+
+    def _find_open_project_button(self, target_ide):
+        aliases = {
+            name.lower() for name in self._open_button_aliases(target_ide)
+        }
+        if not aliases:
+            raise RuntimeError(
+                f"Unsupported Target IDE: '{target_ide}'"
+            )
+
+        prefer_cli = self._is_cli_target(target_ide)
+        window = self.studio.wrapper_object()
+        ranked = []
+
+        for button in window.descendants(control_type="Button"):
+            try:
+                name = element_name(button)
+                name_l = name.lower()
+                automation_id = (
+                    button.element_info.automation_id or ""
+                ).strip()
+
+                if automation_id != "open-in-ide-button":
+                    continue
+                if not (button.is_visible() and button.is_enabled()):
+                    continue
+                if not is_usable(button):
+                    continue
+
+                # Hard block: never click VS Code/Cursor for CLI builds.
+                if prefer_cli and (
+                    "vs code" in name_l
+                    or "vscode" in name_l
+                    or "cursor" in name_l
+                ):
+                    print(
+                        "Ignoring non-CLI Open button:",
+                        repr(name),
+                    )
+                    continue
+
+                score = None
+                if name_l in aliases:
+                    score = 0
+                elif prefer_cli and "cli" in name_l and "cmake" in name_l:
+                    score = 1
+                elif prefer_cli and "cli" in name_l:
+                    score = 2
+
+                if score is None:
+                    continue
+
+                ranked.append((score, button, name))
+            except UIA_TRANSIENT_ERRORS:
+                continue
+
+        if not ranked:
+            return None, None
+
+        ranked.sort(key=lambda item: item[0])
+        _, button, name = ranked[0]
+        return button, name
+
+    def _wait_for_open_project_button(self, target_ide, timeout=120):
+        """Wait until the correct Open In button is available."""
+        aliases = self._open_button_aliases(target_ide)
+        prefer_cli = self._is_cli_target(target_ide)
+        start_time = time.time()
+
+        while time.time() - start_time < timeout:
+            launch_button, button_name = self._find_open_project_button(
+                target_ide
+            )
+            if launch_button is not None:
+                if prefer_cli and (
+                    "vs code" in button_name.lower()
+                    or "cursor" in button_name.lower()
+                ):
+                    raise RuntimeError(
+                        f"Refusing to click '{button_name}'. "
+                        "CMake verification requires 'Open in CLI CMake'."
+                    )
+                return launch_button, button_name
+
+            print(
+                "Waiting for CLI/Open button "
+                f"{list(aliases)}..."
+            )
+            time.sleep(1)
+
+        raise RuntimeError(
+            f"Open button for '{target_ide}' was not found. "
+            f"Expected one of: {list(aliases)}. "
+            "If Studio shows 'Open in VS Code', Target IDE "
+            "was not set to CMake."
+        )
+
+    def _click_open_project_button(self, target_ide):
+        """Re-resolve and click the Open In button (UI may rebuild)."""
+        launch_button, button_name = self._wait_for_open_project_button(
+            target_ide,
+            timeout=30,
+        )
+        self.studio.wrapper_object().set_focus()
+        launch_button.click_input()
+        print(f"Clicked: {button_name}")
+        return button_name
+
+    def _recover_from_unwanted_ide(self, existing_ide_handles):
+        """Close VS Code/Cursor windows that appeared after Open click."""
+        new_ides = self._find_new_unwanted_ide_windows(existing_ide_handles)
+        if not new_ides:
+            return False
+
+        print(
+            "Unwanted IDE opened after Open in CLI CMake "
+            f"({len(new_ides)} window(s)). Closing and retrying..."
+        )
+        self._close_unwanted_ide_windows(new_ides)
+
+        try:
+            self.studio.wrapper_object().set_focus()
+        except UIA_TRANSIENT_ERRORS:
+            pass
+
+        time.sleep(0.5)
+        return True
+
     def open_project_in_target_ide(self, target_ide):
         self._require_studio()
 
         print(f"Target IDE: {target_ide}")
 
-        normalized_ide = (
-            str(target_ide)
-            .replace(" ", "")
-            .lower()
-        )
-
-        ide_button_map = {
-            "vscode(gcc)": "Open in VS Code",
-            "vscode(llvm)": "Open in VS Code",
-
-            "cursor(gcc)": "Open in Cursor",
-            "cursor(llvm)": "Open in Cursor",
-
-            "cmake(gcc/iar/llvm)": "Open in CLI CMake",
-
-            "makefile(gcc)": "Open in CLI Make",
-        }
-
-        if normalized_ide not in ide_button_map:
-            raise RuntimeError(
-                f"Unsupported Target IDE: '{target_ide}'"
-            )
-
-        expected_button_name = ide_button_map[
-            normalized_ide
-        ]
-
-        cli_targets = {
-            "cmake(gcc/iar/llvm)",
-            "makefile(gcc)",
-        }
+        prefer_cli = self._is_cli_target(target_ide)
+        aliases = self._open_button_aliases(target_ide)
 
         print(
-            f"Waiting for button: {expected_button_name}"
+            "Waiting for Open button matching:",
+            list(aliases),
         )
 
         # ========================================================
@@ -320,108 +513,128 @@ class ProjectActions:
         # Wait for the correct Open In button
         # ========================================================
 
-        launch_button = None
+        launch_button, button_name = self._wait_for_open_project_button(
+            target_ide,
+            timeout=120,
+        )
+        print("Target IDE button found:", repr(button_name))
 
-        start_time = time.time()
-        timeout = 120
+        # ========================================================
+        # STEP 2 / 3
+        # Non-CLI targets: click once and return.
+        # CLI targets: click Open in CLI CMake, and if VS Code /
+        # Cursor opens instead, close it and retry.
+        # ========================================================
 
-        while time.time() - start_time < timeout:
+        if not prefer_cli:
+            self.studio.wrapper_object().set_focus()
+            launch_button.click_input()
+            print(f"Clicked: {button_name}")
+            print(f"Project opened using: {target_ide}")
+            return
 
-            window = self.studio.wrapper_object()
+        max_attempts = 3
+        poll_seconds = 15
+        last_error = None
 
-            for button in window.descendants(
-                control_type="Button"
-            ):
+        for attempt in range(1, max_attempts + 1):
+            existing_cli = self._snapshot_cli_handles()
+            existing_ides = self._snapshot_unwanted_ide_handles()
 
+            print(
+                f"Open in CLI attempt {attempt}/{max_attempts}..."
+            )
+            self._click_open_project_button(target_ide)
+
+            poll_deadline = time.time() + poll_seconds
+            while time.time() < poll_deadline:
+                # Prefer a successful CLI terminal as soon as it appears.
                 try:
+                    self.cli_window_handle = self._wait_for_cli_terminal(
+                        timeout=2,
+                        exclude_handles=existing_cli,
+                    )
+                    # CLI is ready; still dismiss stray IDE windows
+                    # so they do not steal focus during the build.
+                    stray = self._find_new_unwanted_ide_windows(
+                        existing_ides
+                    )
+                    if stray:
+                        print(
+                            "CLI ready, but unwanted IDE also opened. "
+                            "Closing stray IDE window(s)..."
+                        )
+                        self._close_unwanted_ide_windows(stray)
+                        try:
+                            self._focus_cli_input()
+                        except Exception as error:
+                            print(
+                                "CLI refocus warning after IDE close:",
+                                error,
+                            )
 
-                    name = (
-                        button.element_info.name
-                        or ""
-                    ).strip()
+                    print("CLI terminal ready.")
+                    return
+                except RuntimeError as error:
+                    last_error = error
 
-                    automation_id = (
-                        button.element_info.automation_id
-                        or ""
-                    ).strip()
+                if self._recover_from_unwanted_ide(existing_ides):
+                    # Break inner poll and click Open again.
+                    break
 
-                    if (
-                        name == expected_button_name
-                        and
-                        automation_id == "open-in-ide-button"
-                        and
-                        button.is_visible()
-                        and
-                        button.is_enabled()
-                    ):
+                time.sleep(0.5)
+            else:
+                # Neither CLI nor new unwanted IDE within poll window.
+                # One more recovery check, then retry or final wait.
+                if self._recover_from_unwanted_ide(existing_ides):
+                    continue
 
-                        launch_button = button
-                        break
-
-                except Exception:
-                    pass
-
-            if launch_button is not None:
-                break
-
-            print(
-                f"Waiting for '{expected_button_name}'..."
-            )
-
-            time.sleep(1)
-
-        if launch_button is None:
-            raise RuntimeError(
-                f"Button '{expected_button_name}' "
-                f"did not appear within {timeout} seconds."
-            )
-
-        print(
-            "Target IDE button found:",
-            expected_button_name
-        )
-
-        # ========================================================
-        # STEP 2
-        # Click Open In ...
-        # ========================================================
-
-        self.studio.wrapper_object().set_focus()
-
-        launch_button.click_input()
-
-        print(
-            f"Clicked: {expected_button_name}"
-        )
-
-        # ========================================================
-        # STEP 3
-        # For CLI targets, wait for the Windows Terminal that
-        # actually becomes visible.
-        #
-        # IMPORTANT:
-        # We are NOT checking for a "new handle" anymore.
-        # ========================================================
-
-        if normalized_ide in cli_targets:
-
-            print(
-                "Waiting for CLI terminal..."
-            )
-
-            self.cli_window_handle = (
-                self._wait_for_cli_terminal(
-                    timeout=30
+                print(
+                    "CLI terminal not ready yet after Open click; "
+                    f"attempt {attempt}/{max_attempts}."
                 )
-            )
 
-            print(
-                "CLI terminal ready."
-            )
+        # Final longer wait after the last click already happened above.
+        # If the last attempt closed an IDE and never re-clicked, click once
+        # more before the long wait.
+        print(
+            "Final Open in CLI CMake attempt before long CLI wait..."
+        )
+        existing_cli = self._snapshot_cli_handles()
+        existing_ides = self._snapshot_unwanted_ide_handles()
+        self._click_open_project_button(target_ide)
 
-        else:
+        final_deadline = time.time() + 45
+        while time.time() < final_deadline:
+            try:
+                self.cli_window_handle = self._wait_for_cli_terminal(
+                    timeout=3,
+                    exclude_handles=existing_cli,
+                )
+                stray = self._find_new_unwanted_ide_windows(existing_ides)
+                if stray:
+                    self._close_unwanted_ide_windows(stray)
+                    try:
+                        self._focus_cli_input()
+                    except Exception:
+                        pass
+                print("CLI terminal ready.")
+                return
+            except RuntimeError as error:
+                last_error = error
 
-            print(
-                f"Project opened using: {target_ide}"
-            )
+            if self._recover_from_unwanted_ide(existing_ides):
+                existing_cli = self._snapshot_cli_handles()
+                existing_ides = self._snapshot_unwanted_ide_handles()
+                self._click_open_project_button(target_ide)
+                continue
+
+            time.sleep(0.5)
+
+        raise RuntimeError(
+            "CLI terminal did not become ready after Open in CLI CMake. "
+            "VS Code/Cursor windows were closed and the Open button was "
+            f"retried up to {max_attempts} times. "
+            f"Last error: {last_error}"
+        )
 

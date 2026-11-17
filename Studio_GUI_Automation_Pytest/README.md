@@ -110,10 +110,15 @@ The CMake test passes when all of the following succeed:
 
 1. Studio starts and the configured board is selected.
 2. The configured Production application is created.
-3. The configured CMake Target IDE is selected.
-4. `cmake --workflow --preset project` completes successfully.
-5. `build/base` exists.
-6. At least one `*.s37` binary exists in `build/base`.
+3. The configured CMake Target IDE is selected (not VS Code).
+4. Studio opens **Open in CLI CMake** (Command Prompt / Windows Terminal).
+5. `cmake --workflow --preset project` completes successfully.
+6. `build/base` exists.
+7. At least one `*.s37` binary exists in `build/base`.
+
+VS Code / Cursor are never opened for CMake matrix cases. If Studio still
+launches VS Code due to a local setting, automation ignores it and drives
+the CLI window only.
 
 Any failed step raises an exception and pytest reports the test as FAILED.
 
