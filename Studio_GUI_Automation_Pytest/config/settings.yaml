@@ -1,10 +1,43 @@
 studio:
-  # Prefer SIMPLICITY_STUDIO_EXE when set.
-  # If this path is missing after an SLT upgrade, configuration.py
-  # auto-discovers the newest studio.exe under ~/.silabs/slt/installs.
-  executable: 'C:\Users\siagrawa\.silabs\slt\installs\archive\v6-base-v6.2.2-309\SimplicityStudio-6\studio.exe'
+
+  executable: 'C:\Users\svc_sqa_aiml\.silabs\slt\installs\archive\v6-base-v6.2.4-324\SimplicityStudio-6\studio.exe'
   title_regex: '^Simplicity Studio.*'
+
+  v6_workspace: 'C:\Users\svc_sqa_aiml\SimplicityStudio\v6_workspace'
+
+  # Mode A archive root → <binary_path>/<board>/<gcc|llvm>/<app>/*.s37
+  binary_path: 'C:\1436\binary'
+
+  # VCOM parent root → <vcom_path>/<board>/<gcc|llvm>/<app>/vcom.log
+  vcom_path: 'C:\ubai\1483\vcom'
+
+  commander_exe: 'C:\Users\svc_sqa_aiml\.silabs\slt\installs\archive\Simplicity Commander\commander.exe'
 
   start_timeout_seconds: 120
   page_load_timeout_seconds: 60
   board_search_timeout_seconds: 60
+  vcom_capture_seconds: 10
+
+# UBAI defaults for mode=runtest_only + binary_source=ubai
+# Set UBAI_BASE_URL / UBAI_API_TOKEN env vars (or fill base_url/api_token here).
+ubai:
+  base_url: 'https://ubai.silabs.net'
+  api_token: ''                    # usually empty on corp network; fill only if your tool requires auth
+  # Mode B UBAI parent root → <download_root>/<board>/<gcc|llvm>/<app>/*.s37
+  download_root: 'C:\ubai\1483\binary'
+  default_stack: 'AIML'            # correct for AIML apps
+  default_extension: '.s37'        # correct
+  search_path: '/api/v1/findAll'   # Silabs ubai_client uses this (NOT /api/artifacts/search)
+
+raspi_audio_controller:
+  remote: '10.208.71.73'
+  port: 22
+  username: 'sqa_aiml'
+  password: 'Sqaaiml@2026'
+  local_audio_dir: 'common/audio'
+  remote_audio_dir: '/tmp/audio'
+  play_cmd: 'ffplay -nodisp -autoexit'
+  stop_cmd: 'pkill -9 ffplay'
+  on_capture_seconds: 5
+  off_capture_seconds: 5
+  sequential_blink_off_capture_seconds: 10

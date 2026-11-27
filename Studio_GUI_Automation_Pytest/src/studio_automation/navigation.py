@@ -17,11 +17,117 @@ class NavigationMixin:
                 "Studio is not ready. Run 'Wait For Main Screen' first."
             )
 
+    def _devices_nav_is_ready(self, studio=None):
+        """True when left-nav DEVICES is visible (Hyperlink or Text)."""
+        target = studio if studio is not None else self.studio
+        if target is None:
+            return False
+
+        try:
+            window = target.wrapper_object()
+        except UIA_TRANSIENT_ERRORS:
+            return False
+
+        for control_type in ("Hyperlink", "Text", "Button", "ListItem"):
+            try:
+                devices = target.child_window(
+                    title="DEVICES",
+                    control_type=control_type,
+                )
+                if devices.exists(timeout=0.3):
+                    wrapper = devices.wrapper_object()
+                    if is_usable(wrapper):
+                        return True
+            except UIA_TRANSIENT_ERRORS:
+                continue
+
+        try:
+            for element in window.descendants():
+                try:
+                    if element_name(element).lower() != "devices":
+                        continue
+                    if not is_usable(element):
+                        continue
+                    return True
+                except UIA_TRANSIENT_ERRORS:
+                    continue
+        except UIA_TRANSIENT_ERRORS:
+            return False
+
+        return False
+
+    def _home_tab_is_open(self):
+        """True if a top document tab named Home is present."""
+        for tab in self._get_top_tabs():
+            try:
+                if element_name(tab).lower() == "home" and is_usable(tab):
+                    return True
+            except UIA_TRANSIENT_ERRORS:
+                continue
+        return False
+
+    def _click_left_nav_home(self):
+        """
+        Click HOME in the left navigation bar.
+
+        Used when the Home document tab is missing/closed, or when
+        another tab (board / .slcp) is active and we must return Home.
+        """
+        self._require_studio()
+        print("Clicking left-nav HOME...")
+
+        window = self.studio.wrapper_object()
+        candidates = []
+
+        for element in window.descendants():
+            try:
+                name = element_name(element)
+                if name.lower() != "home":
+                    continue
+                if not is_usable(element):
+                    continue
+
+                control_type = element_type(element)
+                priority = {
+                    "Hyperlink": 0,
+                    "Button": 1,
+                    "ListItem": 2,
+                    "TreeItem": 3,
+                    "Text": 4,
+                    "Custom": 5,
+                    "Group": 6,
+                }
+                # Prefer left-nav style labels; top tab is usually "Home"
+                # under a tab Group — both are acceptable click targets.
+                candidates.append(
+                    (priority.get(control_type, 100), element, name, control_type)
+                )
+            except UIA_TRANSIENT_ERRORS:
+                continue
+
+        if not candidates:
+            raise RuntimeError("Left-nav HOME control was not found.")
+
+        candidates.sort(key=lambda item: item[0])
+        _, target, name, control_type = candidates[0]
+
+        print(
+            "Selected HOME control:",
+            repr(name),
+            "| Type:",
+            control_type,
+        )
+
+        self.studio.wrapper_object().set_focus()
+        target.click_input()
+        self.search_box = None
+        print("Left-nav HOME clicked.")
+
     def _find_home_tab_text(self, window):
         """Locate the Home tab Text control under a Group parent."""
         for element in window.descendants(control_type="Text"):
             try:
-                if element_name(element) != "Home":
+                if element_name(element).lower() != "home":
                     continue
                 if not element.is_visible():
                     continue
@@ -36,7 +142,6 @@ class NavigationMixin:
     def _tab_label_from_group(self, group):
         """Return the primary Text label inside a tab Group, if any."""
         try:
-            # Prefer direct children first (stable, shallow).
             for child in group.children():
                 try:
                     if element_type(child) != "Text":
@@ -59,12 +164,7 @@ class NavigationMixin:
         return None
 
     def _get_top_tabs(self):
-        """Discover top document tabs via UIA tree structure.
-
-        Tabs are sibling Groups under the same parent as the Home tab
-        Group. This is screen-independent (no pixel Y banding / DPI
-        assumptions) and avoids absolute coordinates for interaction.
-        """
+        """Discover top document tabs via UIA tree structure."""
         window = self.studio.wrapper_object()
         home_tab = self._find_home_tab_text(window)
 
@@ -107,8 +207,6 @@ class NavigationMixin:
         if not tabs:
             return [home_tab]
 
-        # Relative left-to-right order among already-found siblings only.
-        # Used for close order — never for click targeting by pixels.
         try:
             tabs.sort(key=lambda item: item.rectangle().left)
         except UIA_TRANSIENT_ERRORS:
@@ -156,7 +254,6 @@ class NavigationMixin:
                     except UIA_TRANSIENT_ERRORS:
                         continue
 
-                # Current Devices page normally has one usable Edit.
                 if len(visible_edits) == 1:
                     print(
                         "Single visible Edit detected. "
@@ -172,18 +269,62 @@ class NavigationMixin:
 
         raise RuntimeError("Devices search box was not found.")
 
-    def _activate_home_tab(self, timeout=20):
+    def _activate_home_tab(self, timeout=30):
+        """
+        Make Home the active document tab.
+
+        1) If Home tab is missing, open it via left-nav HOME.
+        2) Click the Home top tab.
+        3) Wait until DEVICES nav is usable (Home content ready).
+        """
         self._require_studio()
         print("Ensuring Studio Home tab is active...")
         start_time = time.time()
+        left_nav_clicked = False
 
         while time.time() - start_time < timeout:
             try:
+                # If Home document tab is not open, open it from left nav.
+                if not self._home_tab_is_open():
+                    if not left_nav_clicked:
+                        print(
+                            "Home tab is not open. "
+                            "Opening via left-nav HOME..."
+                        )
+                    try:
+                        self._click_left_nav_home()
+                        left_nav_clicked = True
+                    except RuntimeError as error:
+                        print("Left-nav HOME click warning:", error)
+
+                    time.sleep(0.5)
+
+                    # Left-nav HOME alone may already show Home content.
+                    if self._devices_nav_is_ready():
+                        # Prefer also having the Home tab selected when present.
+                        if self._home_tab_is_open():
+                            for tab in self._get_top_tabs():
+                                try:
+                                    if element_name(tab).lower() != "home":
+                                        continue
+                                    if not is_usable(tab):
+                                        continue
+                                    tab.click_input()
+                                    break
+                                except UIA_TRANSIENT_ERRORS:
+                                    continue
+                        print("Home is active (DEVICES ready).")
+                        self.search_box = None
+                        return
+
+                    continue
+
+                # Home tab exists — click it to activate.
                 for tab in self._get_top_tabs():
                     try:
                         if element_name(tab).lower() != "home":
                             continue
-                        if not tab.is_visible():
+                        if not is_usable(tab):
                             continue
 
                         print("Home tab found.")
@@ -192,11 +333,7 @@ class NavigationMixin:
                         print("Home tab clicked.")
                         self.search_box = None
 
-                        devices = self.studio.child_window(
-                            title="DEVICES",
-                            control_type="Hyperlink",
-                        )
-                        if devices.exists(timeout=3):
+                        if self._devices_nav_is_ready():
                             print("Home tab is active.")
                             return
 
@@ -206,6 +343,20 @@ class NavigationMixin:
                         )
                     except UIA_TRANSIENT_ERRORS:
                         continue
+
+                # Fallback: left-nav HOME even if a Home-named control exists
+                # but top-tab click did not activate content.
+                if not left_nav_clicked or True:
+                    try:
+                        self._click_left_nav_home()
+                        left_nav_clicked = True
+                        if self._devices_nav_is_ready():
+                            print("Home is active after left-nav HOME.")
+                            self.search_box = None
+                            return
+                    except RuntimeError as error:
+                        print("Left-nav HOME fallback warning:", error)
+
             except UIA_TRANSIENT_ERRORS as error:
                 print("Unable to activate Home:", error)
 
@@ -215,9 +366,77 @@ class NavigationMixin:
             "Unable to activate Simplicity Studio Home tab."
         )
 
+    def _collect_nearby_text(self, element):
+        parts = []
+
+        def _add(ctrl):
+            try:
+                name = element_name(ctrl)
+                if name:
+                    parts.append(name)
+            except UIA_TRANSIENT_ERRORS:
+                pass
+
+        _add(element)
+        try:
+            parent = element.parent()
+        except UIA_TRANSIENT_ERRORS:
+            parent = None
+
+        if parent is not None:
+            _add(parent)
+            try:
+                for child in parent.children():
+                    _add(child)
+            except UIA_TRANSIENT_ERRORS:
+                pass
+            try:
+                grand = parent.parent()
+            except UIA_TRANSIENT_ERRORS:
+                grand = None
+            if grand is not None:
+                try:
+                    for child in grand.children():
+                        _add(child)
+                        try:
+                            for grand_child in child.children():
+                                _add(grand_child)
+                        except UIA_TRANSIENT_ERRORS:
+                            pass
+                except UIA_TRANSIENT_ERRORS:
+                    pass
+
+        return " ".join(parts).lower()
+
+    def _is_virtual_board_result(self, element):
+        try:
+            name = element_name(element).lower()
+            control_type = element_type(element)
+            nearby = self._collect_nearby_text(element)
+        except UIA_TRANSIENT_ERRORS:
+            return False
+
+        # Reject Connected / USB explicitly (name may include "Connected").
+        if "connected" in name or "usb:" in name:
+            return False
+        if "usb:" in nearby and "virtual" not in nearby:
+            return False
+        if control_type == "TreeItem":
+            return False
+
+        # Require Virtual, and reject if this row is clearly Connected.
+        if "virtual" in name:
+            return True
+        if "virtual" in nearby and "connected" not in name:
+            # Avoid parent-bleed: if nearby has both, require name not Connected.
+            if "connected" in nearby and "virtual" in nearby:
+                return "virtual" in name or name.endswith("virtual")
+            return True
+        return False
+
     def _wait_for_board_result(self, board_name):
         print(
-            f"Waiting for board result containing '{board_name}'..."
+            f"Waiting for VIRTUAL board result containing '{board_name}'..."
         )
         start_time = time.time()
 
@@ -238,15 +457,17 @@ class NavigationMixin:
                             continue
                         if control_type == "Edit":
                             continue
+                        if not self._is_virtual_board_result(element):
+                            continue
 
                         type_priority = {
-                            "TreeItem": 0,
-                            "Hyperlink": 1,
-                            "Button": 2,
-                            "ListItem": 3,
-                            "DataItem": 4,
-                            "Custom": 5,
-                            "Text": 6,
+                            "ListItem": 0,
+                            "DataItem": 1,
+                            "Hyperlink": 2,
+                            "Button": 3,
+                            "Custom": 4,
+                            "Text": 5,
+                            "TreeItem": 90,
                         }
                         ranked.append(
                             (
@@ -262,7 +483,7 @@ class NavigationMixin:
                     ranked.sort(key=lambda item: (item[0], item[1]))
                     result = ranked[0][2]
                     print(
-                        "Selected board result:",
+                        "Selected VIRTUAL board result:",
                         repr(element_name(result)),
                         "| Type:",
                         element_type(result),
@@ -274,18 +495,21 @@ class NavigationMixin:
             except UIA_TRANSIENT_ERRORS:
                 pass
 
-            print("Board result not ready yet...")
+            print("Virtual board result not ready yet...")
             time.sleep(1)
 
         raise RuntimeError(
-            f"No result found for board '{board_name}'."
+            f"No VIRTUAL result found for board '{board_name}'."
         )
 
     def prepare_for_test_case(self):
-        """Normalize Studio UI before each matrix case.
+        """
+        Normalize Studio UI before each matrix case.
 
-        Re-attaches if needed, activates Home, and closes leftover
-        project/board tabs so a prior failure cannot poison the next case.
+        Order matters for multi-case runs:
+        1) Ensure Home tab exists/active (left-nav HOME if needed)
+        2) Close leftover board/project/.slcp tabs
+        3) Activate Home again so the next case starts clean
         """
         self._require_studio()
         print("Preparing Studio workspace for next test case...")
@@ -295,11 +519,20 @@ class NavigationMixin:
         except UIA_TRANSIENT_ERRORS as error:
             print("Could not focus Studio:", error)
 
+        # Step 1: make sure Home exists (don't wait forever on other tabs).
         try:
-            self._activate_home_tab(timeout=20)
+            self._activate_home_tab(timeout=30)
         except RuntimeError as error:
             print("Home activation warning:", error)
 
+        # Step 2: close board / project / .slcp tabs, keep Home.
         self.close_previous_tabs()
+
+        # Step 3: Home must be active after closing others.
+        try:
+            self._activate_home_tab(timeout=20)
+        except RuntimeError as error:
+            print("Home re-activation warning:", error)
+
         self.search_box = None
         print("Studio workspace ready.")

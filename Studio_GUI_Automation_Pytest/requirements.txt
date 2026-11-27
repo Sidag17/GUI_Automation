@@ -3,3 +3,4 @@ PyYAML>=6.0
 pywinauto>=0.6.8
 pywin32>=306
 pytest-html>=4.1
+paramiko>=3.4

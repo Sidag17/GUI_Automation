@@ -98,14 +98,23 @@ class ProjectActions:
                 and "cursor" not in actual_l
             )
 
+        # VS Code family: accept VS Code (GCC) style values, never CMake.
+        if expected_l.startswith("vs code") or expected_l.startswith("vscode"):
+            return (
+                ("vs code" in actual_l or "vscode" in actual_l)
+                and "cmake" not in actual_l
+            )
+
         return False
 
     def _option_match_score(self, option_name, target_ide):
         """Lower is better. None means no match."""
         name = (option_name or "").strip().lower()
         target = (target_ide or "").strip().lower()
-        if not name or name == target:
-            return 0 if name == target else None
+        if not name:
+            return None
+        if name == target:
+            return 0
 
         if target.startswith("cmake"):
             if "cmake" not in name:
@@ -115,14 +124,19 @@ class ProjectActions:
                 for bad in ("vs code", "vscode", "cursor")
             ):
                 return None
-            if name == target:
-                return 0
             if "gcc" in name or "iar" in name or "llvm" in name:
                 return 1
             return 2
 
-        if name == target:
-            return 0
+        if target.startswith("vs code") or target.startswith("vscode"):
+            if "vs code" not in name and "vscode" not in name:
+                return None
+            if "cmake" in name:
+                return None
+            if "gcc" in name:
+                return 0
+            return 1
+
         return None
 
     def select_target_ide(self, target_ide):
@@ -309,6 +323,7 @@ class ProjectActions:
         print(
             f"Target IDE selected successfully: {confirmed}"
         )
+
     def finish_project_creation(self):
         self._require_studio()
 
@@ -335,12 +350,17 @@ class ProjectActions:
 
         # Wait until Project Configuration closes.
         self._wait_for_project_configuration_to_close()
+
     def _is_cli_target(self, target_ide):
         normalized = str(target_ide).replace(" ", "").lower()
         return (
             normalized.startswith("cmake")
             or normalized.startswith("makefile")
         )
+
+    def _is_vscode_target(self, target_ide):
+        value = str(target_ide or "").strip().lower()
+        return value.startswith("vs code") or value.startswith("vscode")
 
     def _open_button_aliases(self, target_ide):
         """Accepted Open-button labels for the requested Target IDE."""
@@ -378,6 +398,7 @@ class ProjectActions:
             )
 
         prefer_cli = self._is_cli_target(target_ide)
+        prefer_vscode = self._is_vscode_target(target_ide)
         window = self.studio.wrapper_object()
         ranked = []
 
@@ -408,6 +429,14 @@ class ProjectActions:
                     )
                     continue
 
+                # Hard block: never click CLI for VS Code builds.
+                if prefer_vscode and "cli" in name_l:
+                    print(
+                        "Ignoring CLI Open button for VS Code target:",
+                        repr(name),
+                    )
+                    continue
+
                 score = None
                 if name_l in aliases:
                     score = 0
@@ -415,6 +444,10 @@ class ProjectActions:
                     score = 1
                 elif prefer_cli and "cli" in name_l:
                     score = 2
+                elif prefer_vscode and (
+                    "vs code" in name_l or "vscode" in name_l
+                ):
+                    score = 1
 
                 if score is None:
                     continue
@@ -434,6 +467,7 @@ class ProjectActions:
         """Wait until the correct Open In button is available."""
         aliases = self._open_button_aliases(target_ide)
         prefer_cli = self._is_cli_target(target_ide)
+        prefer_vscode = self._is_vscode_target(target_ide)
         start_time = time.time()
 
         while time.time() - start_time < timeout:
@@ -449,19 +483,22 @@ class ProjectActions:
                         f"Refusing to click '{button_name}'. "
                         "CMake verification requires 'Open in CLI CMake'."
                     )
+                if prefer_vscode and "cli" in button_name.lower():
+                    raise RuntimeError(
+                        f"Refusing to click '{button_name}'. "
+                        "VS Code verification requires 'Open in VS Code'."
+                    )
                 return launch_button, button_name
 
             print(
-                "Waiting for CLI/Open button "
+                "Waiting for Open button "
                 f"{list(aliases)}..."
             )
             time.sleep(1)
 
         raise RuntimeError(
             f"Open button for '{target_ide}' was not found. "
-            f"Expected one of: {list(aliases)}. "
-            "If Studio shows 'Open in VS Code', Target IDE "
-            "was not set to CMake."
+            f"Expected one of: {list(aliases)}."
         )
 
     def _click_open_project_button(self, target_ide):
@@ -501,6 +538,7 @@ class ProjectActions:
         print(f"Target IDE: {target_ide}")
 
         prefer_cli = self._is_cli_target(target_ide)
+        prefer_vscode = self._is_vscode_target(target_ide)
         aliases = self._open_button_aliases(target_ide)
 
         print(
@@ -521,16 +559,31 @@ class ProjectActions:
 
         # ========================================================
         # STEP 2 / 3
-        # Non-CLI targets: click once and return.
+        # VS Code targets: click Open in VS Code and wait for IDE.
         # CLI targets: click Open in CLI CMake, and if VS Code /
         # Cursor opens instead, close it and retry.
         # ========================================================
 
         if not prefer_cli:
+            existing_vscode = set()
+            if prefer_vscode:
+                try:
+                    existing_vscode = self._snapshot_vscode_handles()
+                except Exception:
+                    existing_vscode = set()
+
             self.studio.wrapper_object().set_focus()
             launch_button.click_input()
             print(f"Clicked: {button_name}")
             print(f"Project opened using: {target_ide}")
+
+            if prefer_vscode:
+                print("Waiting for Visual Studio Code to open...")
+                self.wait_for_vscode(
+                    timeout=120,
+                    exclude_handles=existing_vscode,
+                )
+                print("VS Code is ready for Silicon Labs build steps.")
             return
 
         max_attempts = 3
@@ -637,4 +690,3 @@ class ProjectActions:
             f"retried up to {max_attempts} times. "
             f"Last error: {last_error}"
         )
-

@@ -12,7 +12,7 @@ from .uia_helpers import UIA_TRANSIENT_ERRORS, is_usable
 
 
 class StudioAppActions:
-    
+
     def open_studio(self):
         """
         Reuse an existing Simplicity Studio window if one
@@ -184,8 +184,6 @@ class StudioAppActions:
                 error
             )
 
-    
-
     def wait_for_main_screen(self):
         print("Waiting for Simplicity Studio main screen...")
 
@@ -198,13 +196,9 @@ class StudioAppActions:
                 try:
                     studio = self.desktop.window(handle=wrapper.handle)
 
-                    devices = studio.child_window(
-                        title="DEVICES",
-                        control_type="Hyperlink",
-                    )
-
-                    # Splash/loading screen does not contain DEVICES.
-                    if devices.exists(timeout=1):
+                    # Accept DEVICES as Hyperlink OR Text/Button/etc.
+                    # (Studio 6.2.x on some PCs exposes it as Text.)
+                    if self._devices_nav_is_ready(studio):
                         self.studio = studio
                         print(
                             "Main Studio screen ready:",

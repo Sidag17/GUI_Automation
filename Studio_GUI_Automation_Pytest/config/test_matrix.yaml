@@ -1,15 +1,651 @@
-# Add one block per board/application/IDE combination.
-# Set enabled: false to keep a case in the file without running it.
+# =============================================================================
+# test_matrix.yaml — AIML GUI automation cases
+# =============================================================================
 #
-# Tip: keep only a smoke case enabled for day-to-day runs.
-# Enable the full matrix when you need broader coverage.
-
+# HOW TO USE
+#   1) Set enabled: true on exactly the case(s) you want to run.
+#   2) Choose mode + binary_source (see below).
+#   3) Choose kit connection: use_ip true (IP) or false (USB).
+#   4) Ensure application name matches application_expected_logs.yaml.
+#
+# -----------------------------------------------------------------------------
+# mode
+# -----------------------------------------------------------------------------
+#   full          Mode A: Simplicity Studio → create/build (VS Code) → runTest
+#   runtest_only  Mode B: NO Studio / NO VS Code → Commander Flash/VCOM only
+#
+# -----------------------------------------------------------------------------
+# binary_source  (must match mode)
+# -----------------------------------------------------------------------------
+#   build   Mode A only — flash the .s37 produced by this run's Studio/VS Code build
+#   local   Mode B — flash local_binary_path (full path to an existing .s37)
+#   ubai    Mode B — download .s37 from UBAI using the ubai: filter block
+#
+# -----------------------------------------------------------------------------
+# Kit connection (never mix IP and USB)
+# -----------------------------------------------------------------------------
+#   use_ip: true
+#     - Set adapter_ip (or --ip in commander_options)
+#     - Select Kit by IP; reset: commander device reset --ip ...
+#   use_ip: false
+#     - serialno: ""  → auto-detect USB kit matching board (e.g. 2601B → BRD2601B)
+#     - serialno: "440347037" → use that USB serial exactly
+#     - adapter_ip is ignored
+#     - Select Kit by USB serial; reset: commander device reset --serialno ...
+#
+# -----------------------------------------------------------------------------
+# Common fields
+# -----------------------------------------------------------------------------
+#   enabled            true|false — only enabled cases are collected by pytest
+#   name               unique case id (pytest test id)
+#   board              "2601B" | "2608A" | "2605A" | ...
+#   application        Exact Studio example name (also keys expected VCOM logs)
+#   project_hint       Folder/artifact hint (e.g. aiml_soc_blink)
+#   target_ide         Mode A: "VS Code (LLVM)" | "VS Code (GCC)" | CMake...
+#   build_folder       Mode A: "cmake_llvm" | "cmake_gcc" | ...
+#   commander_options  e.g. "--device Cortex-M4" or "--device SiWG917M111MGTBA"
+#                      (may include --ip when use_ip: true)
+#   runTest            true → Flash + VCOM + Reset + validate after binary is ready
+#   requires_audio     optional matrix hint; actual audio path comes from
+#                      application_expected_logs.yaml (requires_audio: true)
+#                      IP + audio → Raspberry Pi ffplay; USB + audio → human speak
+#   count_ml_apps      true|false — count ML apps on Example page (Mode A)
+#   local_binary_path  required when binary_source: local
+#
+# -----------------------------------------------------------------------------
+# ubai: block  (required when binary_source: ubai)
+# -----------------------------------------------------------------------------
+# findAll POST body (API — no app_name):
+#   { "extension": ".s37",
+#     "metadata": { stack, branch, build_number, target, compiler } }
+# Local select after search: stem must appear in metadata.app_name or hit.name
+#   app_name / project_hint = that stem, e.g.
+#     aiml_soc_audio_classifier_efr32_micriumos
+#     aiml_soc_voice_control_light_efr32_micriumos
+# Also set UBAI_BASE_URL / UBAI_API_TOKEN (or settings.yaml ubai.base_url).
+#
+# -----------------------------------------------------------------------------
+# CURRENT DEFAULTS IN THIS FILE
+# -----------------------------------------------------------------------------
+#   mode: full
+#   binary_source: build
+#   use_ip: false   (USB kit select / reset)
+#   enabled: true  (enable the case you need before running pytest)
+# =============================================================================
 
 test_cases:
-  - name: brd2601b_blink_cmake
+  # ============================================================
+  # BRD2601B
+  # ============================================================
+
+  - name: brd2601b_anomaly_detection_efr32_vscode
     enabled: true
+    mode: full
+    binary_source: build
+    board: "2601B"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Anomaly Detection EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_anomaly_detection_efr32"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2601b_audio_classifier_micriumos_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2601B"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Audio Classifier MicriumOS EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_audio_classifier_efr32_micriumos"
+    runTest: true
+    requires_audio: true
+    count_ml_apps: false
+
+  - name: brd2601b_blink_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2601B"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Blink"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_blink"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2601b_data_capture_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2601B"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Data Capture EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_data_capture_efr32"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2601b_image_classifier_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2601B"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Image Classifier"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_image_classifier"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2601b_magic_wand_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2601B"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Magic Wand EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_magic_wand_efr32"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2601b_model_profiler_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2601B"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Model Profiler"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_model_profiler"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2601b_profiler_firmware_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2601B"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Profiler Firmware"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_profiler_firmware"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2601b_voice_control_light_blink_concurrent_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2601B"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Voice Control Light Blink Concurrent EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_voice_control_light_blink_concurrent_efr32_micriumos"
+    runTest: true
+    requires_audio: true
+    count_ml_apps: false
+
+  - name: brd2601b_voice_control_light_blink_sequential_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2601B"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Voice Control Light Blink Sequential EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_voice_control_light_blink_sequential_efr32_micriumos"
+    runTest: true
+    requires_audio: true
+    count_ml_apps: false
+
+  - name: brd2601b_voice_control_light_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2601B"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Voice Control Light EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_voice_control_light_efr32_micriumos"
+    runTest: true
+    requires_audio: true
+    count_ml_apps: false
+
+  # ============================================================
+  # BRD2608A
+  # ============================================================
+  - name: brd2608a_anomaly_detection_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2608A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Anomaly Detection EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_anomaly_detection_efr32"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2608a_audio_classifier_micriumos_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2608A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Audio Classifier MicriumOS EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_audio_classifier_efr32_micriumos"
+    runTest: true
+    requires_audio: true
+    count_ml_apps: false
+
+  - name: brd2608a_blink_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2608A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Blink"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_blink"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2608a_data_capture_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2608A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Data Capture EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_data_capture_efr32"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2608a_image_classifier_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2608A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Image Classifier"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_image_classifier"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2608a_magic_wand_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2608A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Magic Wand EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_magic_wand_efr32"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2608a_model_profiler_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2608A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Model Profiler"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_model_profiler"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2608a_profiler_firmware_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2608A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Profiler Firmware"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_profiler_firmware"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2608a_voice_control_light_blink_concurrent_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2608A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Voice Control Light Blink Concurrent EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_voice_control_light_blink_concurrent_efr32_micriumos"
+    runTest: true
+    requires_audio: true
+    count_ml_apps: false
+
+  - name: brd2608a_voice_control_light_blink_sequential_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2608A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Voice Control Light Blink Sequential EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_voice_control_light_blink_sequential_efr32_micriumos"
+    runTest: true
+    requires_audio: true
+    count_ml_apps: false
+
+  - name: brd2608a_voice_control_light_efr32_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2608A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    application: "AI/ML - SoC Voice Control Light EFR32"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_voice_control_light_efr32_micriumos"
+    runTest: true
+    requires_audio: true
+    count_ml_apps: false
+
+  # ============================================================
+  # BRD2605A (SiWG917) — full + USB for now (use_ip: false)
+  # Later for network kit: use_ip: true + adapter_ip + --ip in options
+  # ============================================================
+  - name: brd2605a_blink_siwg917_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2605A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device SiWG917M111MGTBA"
+    application: "AI/ML - SoC Blink SiWG917"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_blink_siwg917"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2605a_model_profiler_siwg917_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2605A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device SiWG917M111MGTBA"
+    application: "AI/ML - SoC Model Profiler SiWG917"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_model_profiler_siwg917"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2605a_audio_classifier_siwg917_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2605A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device SiWG917M111MGTBA"
+    application: "AI/ML - SoC Audio Classifier SiWG917"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_audio_classifier_siwg917"
+    runTest: true
+    requires_audio: true
+    count_ml_apps: false
+
+  - name: brd2605a_magic_wand_siwg917_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2605A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device SiWG917M111MGTBA"
+    application: "AI/ML - SoC Magic Wand SiWG917"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_magic_wand_siwg917"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2605a_profiler_firmware_siwg917_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2605A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device SiWG917M111MGTBA"
+    application: "AI/ML - SoC Profiler Firmware SiWG917"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_profiler_firmware_siwg917"
+    runTest: true
+    count_ml_apps: false
+
+  - name: brd2605a_voice_control_light_siwg917_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2605A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device SiWG917M111MGTBA"
+    application: "AI/ML - SoC Voice control light SiWG917"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_voice_control_light_siwg917"
+    runTest: true
+    requires_audio: true
+    count_ml_apps: false
+
+  - name: brd2605a_voice_control_light_blink_concurrent_siwg917_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2605A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device SiWG917M111MGTBA"
+    application: "AI/ML - SoC Voice Control Light Blink Concurrent SiWG917"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_voice_control_light_blink_concurrent_siwg917"
+    runTest: true
+    requires_audio: true
+    count_ml_apps: false
+
+  - name: brd2605a_voice_control_light_blink_sequential_siwg917_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2605A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device SiWG917M111MGTBA"
+    application: "AI/ML - SoC Voice Control Light Blink Sequential SiWG917"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_soc_voice_control_light_blink_sequential_siwg917"
+    runTest: true
+    requires_audio: true
+    count_ml_apps: false
+
+  - name: brd2605a_wifi_udp_led_switch_siwg917_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2605A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device SiWG917M111MGTBA"
+    application: "AI/ML - SoC Wi-Fi UDP LED Switch FreeRTOS SiWG917"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_wifi_soc_led_switch_siwg917_freertos"
+    runTest: false
+    count_ml_apps: false
+
+  - name: brd2605a_wifi_voice_control_light_siwg917_vscode
+    enabled: true
+    mode: full
+    binary_source: build
+    board: "2605A"
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device SiWG917M111MGTBA"
+    application: "AI/ML - SoC Wi-Fi Voice Control Light FreeRTOS SiWG917"
+    target_ide: "VS Code (LLVM)"
+    build_folder: "cmake_llvm"
+    project_hint: "aiml_wifi_soc_voice_control_light_siwg917_freertos"
+    runTest: false
+    requires_audio: true
+    count_ml_apps: false
+
+  # ============================================================
+  # MODE B EXAMPLES (still disabled) — enable one at a time
+  # ============================================================
+  - name: example_brd2601b_blink_mode_runtest_local
+    enabled: false
+    mode: runtest_only
+    binary_source: local
+    local_binary_path: "C:\\1436\\binary\\2601B\\llvm\\aiml_soc_blink\\aiml_soc_blink.s37"
     board: "2601B"
     application: "AI/ML - SoC Blink"
-    target_ide: "CMake (GCC/IAR/LLVM)"
-    build_folder: "cmake_gcc"
+    project_hint: "aiml_soc_blink"
+    runTest: true
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
+    count_ml_apps: false
+
+  - name: example_brd2601b_blink_mode_runtest_ubai
+    enabled: false
+    mode: runtest_only
+    binary_source: ubai
+    ubai:
+      stack: "AIML"
+      branch: "main"
+      build_number: "REPLACE_ME"
+      target: "brd2601b"
+      compiler: "llvm"
+      extension: ".s37"
+      app_name: "aiml_soc_blink"
+    board: "2601B"
+    application: "AI/ML - SoC Blink"
+    project_hint: "aiml_soc_blink"
+    runTest: true
+    use_ip: false
+    serialno: ""
+    adapter_ip: ""
+    commander_options: "--device Cortex-M4"
     count_ml_apps: false

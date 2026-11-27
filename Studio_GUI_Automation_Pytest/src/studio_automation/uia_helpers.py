@@ -38,7 +38,62 @@ UIA_TRANSIENT_ERRORS = (
     RuntimeError,
     AttributeError,
     ValueError,
+    KeyError,
+    TypeError,
 )
+
+
+def iter_descendants(element):
+    """
+    Yield UIA wrappers under ``element``, skipping broken nodes.
+
+    VS Code / Chromium UIA trees sometimes expose elements with
+    ``control_type=None``. pywinauto ``.descendants()`` then raises
+    ``KeyError: None`` while building wrappers. Walk element_info first
+    and skip those nodes so Si-view / activity-bar scans stay alive.
+    """
+    if element is None:
+        return
+
+    infos = None
+    try:
+        root_info = getattr(element, "element_info", None)
+        if root_info is not None and hasattr(root_info, "descendants"):
+            infos = root_info.descendants()
+    except UIA_TRANSIENT_ERRORS:
+        infos = None
+
+    if infos is not None:
+        try:
+            from pywinauto.controls.uiawrapper import UIAWrapper
+        except ImportError:  # pragma: no cover
+            UIAWrapper = None  # type: ignore[misc, assignment]
+
+        for info in infos:
+            try:
+                if getattr(info, "control_type", None) is None:
+                    continue
+                if UIAWrapper is None:
+                    continue
+                yield UIAWrapper(info)
+            except UIA_TRANSIENT_ERRORS:
+                continue
+        return
+
+    # Fallback: wrapper.descendants() — may still abort on KeyError.
+    try:
+        children = element.descendants()
+    except UIA_TRANSIENT_ERRORS:
+        return
+
+    for child in children:
+        try:
+            info = getattr(child, "element_info", None)
+            if info is not None and getattr(info, "control_type", None) is None:
+                continue
+            yield child
+        except UIA_TRANSIENT_ERRORS:
+            continue
 
 
 def element_name(element) -> str:

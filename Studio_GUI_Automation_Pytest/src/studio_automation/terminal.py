@@ -182,6 +182,22 @@ class TerminalActions:
 
         print("========================================")
 
+        # Remember the newest matching .s37 for optional archive copy.
+        try:
+            from .binary_archive import find_s37_binary
+
+            s37_path, project_dir = find_s37_binary(
+                build_folder=build_folder,
+            )
+            self._last_s37_path = s37_path
+            self._last_project_dir = project_dir
+            if s37_path is not None:
+                print("Resolved .s37 path:", s37_path)
+        except Exception as error:
+            print("Warning: could not resolve full .s37 path:", error)
+            self._last_s37_path = None
+            self._last_project_dir = None
+
         self.close_cli_terminal()
 
         return True

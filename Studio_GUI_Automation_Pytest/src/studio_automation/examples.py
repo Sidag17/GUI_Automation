@@ -626,23 +626,26 @@ class ExampleActions:
 
 
         # --------------------------------------------------------
-        # STEP 4: Verify Production is mandatory
+        # STEP 4: Accept Production / Experimental / Evaluation
         # --------------------------------------------------------
+        allowed_qualities = {
+            "production",
+            "experimental",
+            "evaluation",
+        }
 
-        if not production_found:
-
-            if quality_found:
-
-                raise RuntimeError(
-                    f"Application '{application_name}' "
-                    f"is '{quality_found}', not Production."
-                )
-
+        if quality_found is None:
             raise RuntimeError(
-                f"Production tag was not found for "
-                f"'{application_name}'."
+                f"Quality tag was not found for '{application_name}'."
             )
 
+        if quality_found.lower() not in allowed_qualities:
+            raise RuntimeError(
+                f"Application '{application_name}' "
+                f"has unsupported quality '{quality_found}'."
+            )
+
+        print(f"Accepted application quality: {quality_found}" )
 
         # --------------------------------------------------------
         # STEP 5: Verify CREATE exists
@@ -684,7 +687,7 @@ class ExampleActions:
         create_button.click_input()
 
         print(
-            f"CREATE clicked for Production application: "
+            f"CREATE clicked for {quality_found} application: {application_name}"
             f"{application_name}"
         )
     

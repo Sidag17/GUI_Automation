@@ -1,0 +1,168 @@
+application_expected_logs:
+  - application: "AI/ML - SoC Blink"
+    expected_validation_logs:
+      - "Starting ML Blink Application"
+      - "Model loaded successfully"
+
+  - application: "AI/ML - SoC Blink SiWG917"
+    expected_validation_logs:
+      - "Starting ML Blink Application"
+      - "Model loaded successfully"
+
+  - application: "AI/ML - SoC Image Classifier"
+    expected_validation_logs:
+      - "Image Classifier"
+      - "Loading model"
+      - "ImageFeatureGenerator settings:"
+      - "samplewise_norm.rescale=0.000"
+      - "samplewise_norm.mean_and_std=1"
+      - "Failed to initialize the camera (sl_status_t=0x0000004B)"
+      - "SL_STATUS_BUS_ERROR: I2C/SPI bus communication failed"
+      - "Failed to init image feature generation"
+
+  - application: "AI/ML - SoC Profiler Firmware"
+    expected_validation_logs:
+      - "=== SESSION START ==="
+      - "Board Name"
+      - "=== COUNTER ==="
+      - "CPU Frequency (MHz)"
+      - "=== EVENT START: FULLY_CONNECTED ==="
+      - "CPU Cycles"
+      - "=== SESSION END ==="
+      - "Total CPU Cycles"
+      - "Mean Inference (ms)"
+
+  - application: "AI/ML - SoC Profiler Firmware SiWG917"
+    expected_validation_logs:
+      - "=== SESSION START ==="
+      - "Board Name"
+      - "=== COUNTER ==="
+      - "CPU Frequency (MHz)"
+      - "=== EVENT START: FULLY_CONNECTED ==="
+      - "CPU Cycles"
+      - "=== SESSION END ==="
+      - "Total CPU Cycles"
+      - "Mean Inference (ms)"
+
+  - application: "AI/ML - SoC Anomaly Detection EFR32"
+    expected_validation_logs:
+      - "Anomaly Detection"
+      - "init.."
+      - "ready"
+      - "[ANOM] window-rate:"
+      - "SEQUENCE_LENGTH=100"
+      - "Detected Scenario"
+
+  - application: "AI/ML - SoC Data Capture EFR32"
+    expected_validation_logs:
+      - "Data Capture"
+      - "ready"
+
+  - application: "AI/ML - SoC Magic Wand EFR32"
+    expected_validation_logs:
+      - "Magic Wand"
+      - "init.."
+      - "ready"
+
+  - application: "AI/ML - SoC Magic Wand SiWG917"
+    expected_validation_logs:
+      - "Magic Wand"
+      - "Initializing..."
+      - "Ready"
+
+  - application: "AI/ML - SoC Model Profiler"
+    expected_validation_logs:
+      - "Model profiler"
+      - "Loading model"
+      - "Starting model profiler"
+      - "CPU cycle count"
+      - "Profiling summary"
+      - "Total CPU cycle count"
+      - "Model profiling done"
+
+  - application: "AI/ML - SoC Model Profiler SiWG917"
+    expected_validation_logs:
+      - "Model profiler"
+      - "Loading model"
+      - "Starting model profiler"
+      - "CPU cycle count"
+      - "Profiling summary"
+      - "Total CPU cycle count"
+      - "Model profiling done"
+
+  - application: "AI/ML - SoC Voice Control Light EFR32"
+    requires_audio: true
+    expected_validation_logs:
+      - "Voice Control Light"
+      - "Heard on"
+      - "Heard off"
+
+  - application: "AI/ML - SoC Voice control light SiWG917"
+    requires_audio: true
+    expected_validation_logs:
+      - "Starting Voice Control Light Application"
+      - "Loading model"
+      - "SUCCESS: I2S configuration completed"
+      - "Detected class=0 label=on"
+      - "Detected class=1 label=off"
+
+  - application: "AI/ML - SoC Audio Classifier MicriumOS EFR32"
+    requires_audio: true
+    expected_validation_logs:
+      - "Audio Classifier"
+      - "label=on"
+      - "label=off"
+
+  - application: "AI/ML - SoC Audio Classifier SiWG917"
+    requires_audio: true
+    expected_validation_logs:
+      - "Starting Audio Classifier"
+      - "Loading model"
+      - "SUCCESS: I2S configuration completed"
+      - "Detected class=0 label=on"
+      - "Detected class=1 label=off"
+
+  - application: "AI/ML - SoC Wi-Fi Voice Control Light FreeRTOS SiWG917"
+    requires_audio: true
+    expected_validation_logs:
+      - "application_start: after sl_net_up status=0x0"
+      - "AP IP: 192.168.10.10"
+      - "Remote Client connected: status=0x0"
+      - "Detected class=0 label=on"
+      - "Detected class=1 label=off"
+
+  - application: "AI/ML - SoC Voice Control Light Blink Concurrent SiWG917"
+    requires_audio: true
+    expected_validation_logs:
+      - "Starting Voice Control Light + Blink Application"
+      - "Model load mode: concurrent"
+      - "Loading model"
+      - "SUCCESS: I2S configuration completed"
+      - "Detected class=0 label=on"
+      - "Detected class=1 label=off"
+  - application: "AI/ML - SoC Voice Control Light Blink Sequential SiWG917"
+    requires_audio: true
+    expected_validation_logs:
+      - "Starting Voice Control Light + Blink Application"
+      - "Model load mode: sequential"
+      - "Loading model"
+      - "SUCCESS: I2S configuration completed"
+      - "Detected class=0 label=on"
+      - "Detected class=1 label=off"
+
+  - application: "AI/ML - SoC Voice Control Light Blink Concurrent EFR32"
+    requires_audio: true
+    expected_validation_logs:
+      - "Voice Control Light + Sine Blink"
+      - "Model load mode: concurrent"
+      - "Heard on"
+      - "Heard off"
+  - application: "AI/ML - SoC Voice Control Light Blink Sequential EFR32"
+    requires_audio: true
+    expected_validation_logs:
+      - "Voice Control Light + Sine Blink"
+      - "Model load mode: sequential"
+      - "Heard on"
+      - "Model switch to blink success"
+      - "Model switch to keyword success"
+      - "Heard off"
